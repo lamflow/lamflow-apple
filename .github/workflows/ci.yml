@@ -1,0 +1,66 @@
+name: SwiftPM CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify-artifact:
+    name: verify Package.swift binaryTarget & xcframework
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify CLmFlow binaryTarget URL, SHA-256, slices, and PrivacyInfo
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, re, tempfile, urllib.request, zipfile
+
+          pkg = pathlib.Path("Package.swift").read_text(encoding="utf-8")
+          m_url = re.search(r'url:\s*"([^"]+)"', pkg)
+          m_sha = re.search(r'checksum:\s*"([0-9a-f]{64})"', pkg)
+          assert m_url and m_sha, "Missing binaryTarget url/checksum in Package.swift"
+          url, expected = m_url.group(1), m_sha.group(1)
+
+          print(f"Downloading {url} ...")
+          with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
+              h = hashlib.sha256()
+              with urllib.request.urlopen(url, timeout=120) as resp:
+                  assert resp.status == 200, f"HTTP {resp.status}"
+                  while True:
+                      chunk = resp.read(1 << 20)
+                      if not chunk:
+                          break
+                      h.update(chunk)
+                      tmp.write(chunk)
+              tmp.flush()
+              actual = h.hexdigest()
+              assert actual == expected, f"SHA-256 mismatch: got {actual}, expected {expected}"
+              print(f"  SHA-256 OK: {actual}")
+
+              with zipfile.ZipFile(tmp.name) as zf:
+                  names = zf.namelist()
+                  assert any(n.endswith("CLmFlow.xcframework/Info.plist") for n in names), "Missing XCFramework Info.plist"
+                  for slice_dir in ("ios-arm64", "ios-arm64-simulator", "macos-arm64"):
+                      assert any(f"/{slice_dir}/CLmFlow.framework/" in n for n in names), f"Missing slice {slice_dir}"
+                  privacy = [n for n in names if n.endswith("PrivacyInfo.xcprivacy")]
+                  assert len(privacy) >= 3, f"Expected PrivacyInfo.xcprivacy in all 3 slices, found {privacy}"
+                  print(f"  XCFramework verified: 3 slices, {len(privacy)} PrivacyInfo.xcprivacy manifests, {len(names)} zip entries")
+          PY
+
+  swift-test:
+    name: swift test (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect Swift toolchain
+        run: swift --version
+
+      - name: Resolve package and run Swift tests
+        run: |
+          swift package dump-package >/dev/null
+          swift test --verbose
