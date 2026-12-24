@@ -32,7 +32,7 @@ let package = Package(
         .macOS(.v13),
     ],
     dependencies: [
-        .package(url: "https://github.com/lmflow-ai/lmflow-apple.git", from: "0.9.0"),
+        .package(url: "https://github.com/lmflow-ai/lmflow-apple.git", from: "0.10.0"),
     ],
     targets: [
         .target(
@@ -49,7 +49,7 @@ let package = Package(
 
 1. Open **File → Add Package Dependencies…**
 2. Enter `https://github.com/lmflow-ai/lmflow-apple.git`
-3. Select **Up to Next Major Version** from `0.9.0` and add the **`LmFlow`** library to your app target.
+3. Select **Up to Next Major Version** from `0.10.0` and add the **`LmFlow`** library to your app target.
 
 ## Quick Start (Swift)
 
