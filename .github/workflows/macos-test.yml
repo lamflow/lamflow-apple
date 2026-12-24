@@ -1,0 +1,23 @@
+name: macOS Swift Test
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  swift-test:
+    name: swift test (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Inspect Swift toolchain
+        run: swift --version
+
+      - name: Resolve package and run Swift tests
+        run: |
+          swift package dump-package >/dev/null
+          swift test --verbose

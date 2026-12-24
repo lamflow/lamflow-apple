@@ -1,4 +1,4 @@
-name: SwiftPM CI
+name: SwiftPM Verify
 
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
     name: verify Package.swift binaryTarget & xcframework
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify CLmFlow binaryTarget URL, SHA-256, slices, and PrivacyInfo
         run: |
@@ -50,17 +50,3 @@ jobs:
                   assert len(privacy) >= 3, f"Expected PrivacyInfo.xcprivacy in all 3 slices, found {privacy}"
                   print(f"  XCFramework verified: 3 slices, {len(privacy)} PrivacyInfo.xcprivacy manifests, {len(names)} zip entries")
           PY
-
-  swift-test:
-    name: swift test (macOS arm64)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Inspect Swift toolchain
-        run: swift --version
-
-      - name: Resolve package and run Swift tests
-        run: |
-          swift package dump-package >/dev/null
-          swift test --verbose
