@@ -1,57 +1,47 @@
-# LMFlow Apple SDK (Swift Package Manager)
+# LMFlow Apple SDK (`CLmFlow.xcframework` + SwiftPM)
 
-[![CI](https://github.com/lmflow-ai/lmflow-apple/actions/workflows/ci.yml/badge.svg)](https://github.com/lmflow-ai/lmflow-apple/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/tag/lmflow-ai/lmflow-apple?label=SwiftPM)](https://github.com/lmflow-ai/lmflow-apple/tags)
-[![Platforms](https://img.shields.io/badge/platforms-iOS%2015%2B%20%7C%20macOS%2013%2B-informational.svg)](Package.swift)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+First-class Apple packaging for LMFlow covering **iOS (`arm64`)**, **iOS Simulator (`arm64`)**, and **macOS (`arm64`)** in a single `CLmFlow.xcframework` with an idiomatic Swift wrapper (`import LmFlow`) and full C/C++ SDK headers (`#include <CLmFlow/flow.h>`, `#include <CLmFlow/flow.hpp>`, `#include <CLmFlow/gpu_buffer.hpp>`).
 
-Official **Swift Package Manager** distribution for [LMFlow](https://github.com/lmflow-ai/lmflow).
+## Quick Start (Swift Package Manager)
 
-This lightweight repository distributes the idiomatic Swift wrapper (`import LmFlow`) and points its `CLmFlow` binary target at the SHA-256 verified `CLmFlow.xcframework` archives hosted on [LMFlow GitHub Releases](https://github.com/lmflow-ai/lmflow/releases), covering:
+### Option 1: Swift Package Manager (Recommended)
 
-- **iOS** (`arm64`, iOS 15.0+)
-- **iOS Simulator** (`arm64`, iOS 15.0+)
-- **macOS** (`arm64`, macOS 13.0+)
-
-Each slice ships with full C/C++ SDK headers (`flow.h`, `flow.hpp`, `gpu_buffer.hpp`, `mat.hpp`, `plugin.h`, `plugin.hpp`) and Apple's `PrivacyInfo.xcprivacy` manifest.
-
-## Installation
-
-### `Package.swift`
-
-Add `lmflow-apple` to your package dependencies:
+Add the official [`lmflow-ai/lmflow-apple`](https://github.com/lmflow-ai/lmflow-apple) package in `Package.swift` or Xcode (**File → Add Package Dependencies…**):
 
 ```swift
-// swift-tools-version: 5.9
-import PackageDescription
+// Package.swift
+dependencies: [
+    .package(url: "https://github.com/lmflow-ai/lmflow-apple.git", from: "0.10.0"),
+]
+```
 
-let package = Package(
-    name: "MyApp",
-    platforms: [
-        .iOS(.v15),
-        .macOS(.v13),
-    ],
-    dependencies: [
-        .package(url: "https://github.com/lmflow-ai/lmflow-apple.git", from: "0.10.0"),
-    ],
-    targets: [
-        .target(
-            name: "MyApp",
-            dependencies: [
-                .product(name: "LmFlow", package: "lmflow-apple"),
-            ]
-        ),
-    ]
+### Option 2: Direct `.binaryTarget` from GitHub Releases
+
+Alternatively, reference `CLmFlow-<tag>.xcframework.zip` directly with its SHA-256 checksum from `SHA256SUMS.txt` (or use the `Package.swift` bundled inside `lmflow-<tag>-apple-swiftpm.zip`):
+
+```swift
+// Package.swift
+.binaryTarget(
+    name: "CLmFlow",
+    url: "https://github.com/lmflow-ai/lmflow/releases/download/v0.10.0/CLmFlow-v0.10.0.xcframework.zip",
+    checksum: "<sha256>"
 )
 ```
 
-### Xcode
+### Option 3: Build Locally on macOS
 
-1. Open **File → Add Package Dependencies…**
-2. Enter `https://github.com/lmflow-ai/lmflow-apple.git`
-3. Select **Up to Next Major Version** from `0.10.0` and add the **`LmFlow`** library to your app target.
+```bash
+# Prerequisites: Xcode 15+, Rust toolchain with iOS/macOS targets, CMake
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
 
-## Quick Start (Swift)
+# Build CLmFlow.xcframework (ios-arm64 + ios-arm64-simulator + macos-arm64)
+./scripts/build_apple_xcframework.sh --install-package-xcframework
+
+# Run Swift unit & graph tests on macOS
+swift test --package-path lmflow/apple
+```
+
+## Swift Example
 
 ```swift
 import LmFlow
@@ -83,41 +73,33 @@ while let pkt = try poller.next() {
 }
 print("active scale options =", try graph.nodeOptions("scale"))
 try graph.waitDone()
+
+// Zero-copy adoption of an external buffer (e.g. locked CVPixelBuffer plane):
+// let framePkt = try Packet(
+//     adoptingBuffer: basePtr,
+//     dtype: .u8,
+//     shape: [height, width],
+//     strides: [bytesPerRow, 1],
+//     readOnly: true,
+//     timestamp: ptsUs
+// ) {
+//     CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly)
+// }
+
+// Dynamically verify & load a Plugin ABI v3 shared library (e.g. on macOS):
+// let info = try LmFlow.verifyPlugin(at: pluginURL)
+// try LmFlow.loadPlugin(at: pluginURL)
 ```
 
-On macOS, you can also dynamically verify and load Plugin ABI v3 shared libraries:
+For a complete real-device iOS camera app using `AVFoundation` + `CoreVideo` zero-copy frame adoption, built-in `ResizeKernel`, a custom Sobel/motion/thermal `CameraVisionKernel`, and zero-downtime live option controls in SwiftUI, see [`lmflow/examples/ios/avfoundation_vision`](../examples/ios/avfoundation_vision).
 
-```swift
-let info = try LmFlow.verifyPlugin(at: pluginURL)
-try LmFlow.loadPlugin(at: pluginURL)
-```
+## C / Objective-C++ / Custom Kernels
 
-## C / Objective-C++ / C++ Headers
-
-`CLmFlow.framework` exports only the frozen pure-C Core ABI v6 symbols (`lmflow_*`), avoiding C++ symbol collisions with companion frameworks (NCNN, llama.cpp, ONNX Runtime, OpenCV), while bundling built-in C++ kernels (`PassThroughKernel`, `ScaleKernel`, `Resize`, `GpuBufferFromHost`, `GpuBufferToHost`, etc.).
+Drag `CLmFlow.xcframework` into Xcode (Embed & Sign) or depend on `CLmFlow`:
 
 ```cpp
 #include <CLmFlow/flow.hpp>
 #include <CLmFlow/gpu_buffer.hpp>
 ```
 
-## Maintainers
-
-Sync a new release from the main [lmflow-ai/lmflow](https://github.com/lmflow-ai/lmflow) repository:
-
-```bash
-./scripts/sync_swiftpm_package.sh \
-  --version vX.Y.Z \
-  --checksums-file SHA256SUMS.txt \
-  --out-dir /path/to/lmflow-apple
-```
-
-Then tag `vX.Y.Z` on `main`.
-
-## Source & Issues
-
-Please file bug reports, feature requests, and pull requests in the main repository: [lmflow-ai/lmflow](https://github.com/lmflow-ai/lmflow).
-
-## License
-
-Licensed under the [Apache License, Version 2.0](LICENSE).
+All built-in C++ kernels (`PassThroughKernel`, `ScaleKernel`, `Resize`, `GpuBufferFromHost`, `GpuBufferToHost`, etc.) are linked into `CLmFlow.framework` while exporting only the pure C ABI (`lmflow_*`), avoiding C++ symbol collisions with companion frameworks (NCNN, llama.cpp, ONNX Runtime, OpenCV).
