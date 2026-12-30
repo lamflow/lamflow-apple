@@ -147,7 +147,7 @@ public enum LamFlowGraphState: Int32, Sendable, Equatable, Hashable {
     case draining = 3
     case terminated = 4
 
-    init(cState: LamFlowGraphState) {
+    init(cState: CLamFlow.LamFlowGraphState) {
         switch cState {
         case LAMFLOW_STATE_CREATED: self = .created
         case LAMFLOW_STATE_INITIALIZED: self = .initialized
@@ -173,7 +173,7 @@ public enum LamFlowDotView: Int32, Sendable, Equatable, Hashable {
     case compact = 1
     case diagnostics = 2
 
-    var cValue: LamFlowDotView {
+    var cValue: CLamFlow.LamFlowDotView {
         switch self {
         case .topology: return LAMFLOW_DOT_TOPOLOGY
         case .compact: return LAMFLOW_DOT_COMPACT
