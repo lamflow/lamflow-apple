@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Verify CLmFlow binaryTarget URL, SHA-256, slices, and PrivacyInfo
+      - name: Verify CLamFlow binaryTarget URL, SHA-256, slices, and PrivacyInfo
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, re, tempfile, urllib.request, zipfile
@@ -43,9 +43,9 @@ jobs:
 
               with zipfile.ZipFile(tmp.name) as zf:
                   names = zf.namelist()
-                  assert any(n.endswith("CLmFlow.xcframework/Info.plist") for n in names), "Missing XCFramework Info.plist"
+                  assert any(n.endswith("CLamFlow.xcframework/Info.plist") for n in names), "Missing XCFramework Info.plist"
                   for slice_dir in ("ios-arm64", "ios-arm64-simulator", "macos-arm64"):
-                      assert any(f"/{slice_dir}/CLmFlow.framework/" in n for n in names), f"Missing slice {slice_dir}"
+                      assert any(f"/{slice_dir}/CLamFlow.framework/" in n for n in names), f"Missing slice {slice_dir}"
                   privacy = [n for n in names if n.endswith("PrivacyInfo.xcprivacy")]
                   assert len(privacy) >= 3, f"Expected PrivacyInfo.xcprivacy in all 3 slices, found {privacy}"
                   print(f"  XCFramework verified: 3 slices, {len(privacy)} PrivacyInfo.xcprivacy manifests, {len(names)} zip entries")

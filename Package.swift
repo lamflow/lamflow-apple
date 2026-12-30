@@ -2,32 +2,32 @@
 import PackageDescription
 
 let package = Package(
-    name: "LmFlow",
+    name: "LamFlow",
     platforms: [
         .iOS(.v15),
         .macOS(.v13),
     ],
     products: [
         .library(
-            name: "LmFlow",
-            targets: ["LmFlow"]
+            name: "LamFlow",
+            targets: ["LamFlow"]
         ),
     ],
     targets: [
         .binaryTarget(
-            name: "CLmFlow",
-            url: "https://github.com/lamflow/lamflow/releases/download/v0.11.0/CLmFlow-v0.11.0.xcframework.zip",
-            checksum: "debdac50f729496b2a29b1a7f439c8fb7f123c81884857c6f874d9c1a1b236d1"
+            name: "CLamFlow",
+            url: "https://github.com/lamflow/lamflow/releases/download/v0.12.0/CLamFlow-v0.12.0.xcframework.zip",
+            checksum: "67521a32994c8e130dfc31cef3aef8e27097c9280e26632dbaa7875f4c4452cb"
         ),
         .target(
-            name: "LmFlow",
-            dependencies: ["CLmFlow"],
-            path: "Sources/LmFlow"
+            name: "LamFlow",
+            dependencies: ["CLamFlow"],
+            path: "Sources/LamFlow"
         ),
         .testTarget(
-            name: "LmFlowTests",
-            dependencies: ["LmFlow"],
-            path: "Tests/LmFlowTests"
+            name: "LamFlowTests",
+            dependencies: ["LamFlow"],
+            path: "Tests/LamFlowTests"
         ),
     ]
 )

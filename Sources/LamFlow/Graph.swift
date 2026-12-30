@@ -1,4 +1,4 @@
-import CLmFlow
+import CLamFlow
 import Foundation
 
 private final class ObserverBox {
@@ -8,7 +8,7 @@ private final class ObserverBox {
     }
 }
 
-/// Owned handle to a compiled LMFlow execution graph.
+/// Owned handle to a compiled LamFlow execution graph.
 public final class Graph: @unchecked Sendable {
     private let lock = NSLock()
     private var handle: OpaquePointer?
@@ -16,28 +16,28 @@ public final class Graph: @unchecked Sendable {
 
     /// Builds and validates a graph from an inline YAML configuration string.
     public init(yaml: String) throws {
-        guard let g = lmflow_graph_new() else {
-            throw LmFlowError(code: LMFLOW_ERR_KERNEL)
+        guard let g = lamflow_graph_new() else {
+            throw LamFlowError(code: LAMFLOW_ERR_KERNEL)
         }
-        let rc = yaml.withCString { lmflow_graph_init_from_yaml(g, $0) }
-        if rc != LMFLOW_OK {
+        let rc = yaml.withCString { lamflow_graph_init_from_yaml(g, $0) }
+        if rc != LAMFLOW_OK {
             let msg = Self.extractGraphError(g)
-            lmflow_graph_free(g)
-            throw LmFlowError(code: rc, message: msg)
+            lamflow_graph_free(g)
+            throw LamFlowError(code: rc, message: msg)
         }
         self.handle = g
     }
 
     /// Builds and validates a graph from a YAML file URL.
     public init(yamlFile url: URL) throws {
-        guard let g = lmflow_graph_new() else {
-            throw LmFlowError(code: LMFLOW_ERR_KERNEL)
+        guard let g = lamflow_graph_new() else {
+            throw LamFlowError(code: LAMFLOW_ERR_KERNEL)
         }
-        let rc = url.path.withCString { lmflow_graph_init_from_yaml_file(g, $0) }
-        if rc != LMFLOW_OK {
+        let rc = url.path.withCString { lamflow_graph_init_from_yaml_file(g, $0) }
+        if rc != LAMFLOW_OK {
             let msg = Self.extractGraphError(g)
-            lmflow_graph_free(g)
-            throw LmFlowError(code: rc, message: msg)
+            lamflow_graph_free(g)
+            throw LamFlowError(code: rc, message: msg)
         }
         self.handle = g
     }
@@ -58,8 +58,8 @@ public final class Graph: @unchecked Sendable {
         lock.unlock()
 
         if let g {
-            // lmflow_graph_free stops and joins all observer callbacks before returning.
-            lmflow_graph_free(g)
+            // lamflow_graph_free stops and joins all observer callbacks before returning.
+            lamflow_graph_free(g)
         }
         for box in boxes {
             box.release()
@@ -70,13 +70,13 @@ public final class Graph: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let g = handle else {
-            throw LmFlowError(code: LMFLOW_ERR_STATE, message: "Graph has been closed")
+            throw LamFlowError(code: LAMFLOW_ERR_STATE, message: "Graph has been closed")
         }
         return g
     }
 
     private static func extractGraphError(_ g: OpaquePointer) -> String? {
-        if let ptr = lmflow_graph_last_error(g) {
+        if let ptr = lamflow_graph_last_error(g) {
             let s = String(cString: ptr)
             if !s.isEmpty { return s }
         }
@@ -88,8 +88,8 @@ public final class Graph: @unchecked Sendable {
     /// Opens a fast-path input handle for port.
     public func input(_ port: String) throws -> GraphInput {
         let g = try requireHandle()
-        guard let inp = port.withCString({ lmflow_graph_input(g, $0) }) else {
-            throw LmFlowError(code: LMFLOW_ERR_NOT_FOUND, message: Self.extractGraphError(g))
+        guard let inp = port.withCString({ lamflow_graph_input(g, $0) }) else {
+            throw LamFlowError(code: LAMFLOW_ERR_NOT_FOUND, message: Self.extractGraphError(g))
         }
         return GraphInput(handle: inp)
     }
@@ -98,17 +98,17 @@ public final class Graph: @unchecked Sendable {
     public func addPoller(
         _ port: String,
         capacity: Int = 0,
-        overflow: LmFlowPollerOverflow = .block
+        overflow: LamFlowPollerOverflow = .block
     ) throws -> GraphPoller {
         let g = try requireHandle()
         let poller: OpaquePointer? = port.withCString { cPort in
             if capacity > 0 {
-                return lmflow_graph_add_poller_bounded(g, cPort, capacity, overflow.rawValue)
+                return lamflow_graph_add_poller_bounded(g, cPort, capacity, overflow.rawValue)
             }
-            return lmflow_graph_add_poller(g, cPort)
+            return lamflow_graph_add_poller(g, cPort)
         }
         guard let poller else {
-            throw LmFlowError(code: LMFLOW_ERR_NOT_FOUND, message: Self.extractGraphError(g))
+            throw LamFlowError(code: LAMFLOW_ERR_NOT_FOUND, message: Self.extractGraphError(g))
         }
         return GraphPoller(handle: poller)
     }
@@ -119,19 +119,19 @@ public final class Graph: @unchecked Sendable {
     public func observe(_ port: String, handler: @escaping @Sendable (Packet) -> Void) throws {
         let g = try requireHandle()
         let retained = Unmanaged.passRetained(ObserverBox(handler))
-        let cb: @convention(c) (UnsafeMutableRawPointer?, LMFlowPacket) -> Void = { user, borrowed in
+        let cb: @convention(c) (UnsafeMutableRawPointer?, LamFlowPacket) -> Void = { user, borrowed in
             guard let user else { return }
             let box = Unmanaged<ObserverBox>.fromOpaque(user).takeUnretainedValue()
             var mutableCopy = borrowed
-            let cloned = lmflow_packet_clone(&mutableCopy)
+            let cloned = lamflow_packet_clone(&mutableCopy)
             if cloned.type_id != 0 {
                 box.handler(Packet(takingOwnership: cloned))
             }
         }
-        let rc = port.withCString { lmflow_graph_observe(g, $0, cb, retained.toOpaque()) }
-        if rc != LMFLOW_OK {
+        let rc = port.withCString { lamflow_graph_observe(g, $0, cb, retained.toOpaque()) }
+        if rc != LAMFLOW_OK {
             retained.release()
-            throw LmFlowError(code: rc, message: Self.extractGraphError(g))
+            throw LamFlowError(code: rc, message: Self.extractGraphError(g))
         }
         lock.lock()
         if handle != nil {
@@ -147,21 +147,21 @@ public final class Graph: @unchecked Sendable {
     public func setSidePacket(_ name: String, packet: Packet) throws {
         let g = try requireHandle()
         let raw = try packet.takeHandle()
-        let rc = name.withCString { lmflow_graph_set_side_packet(g, $0, raw) }
-        try LmFlowError.check(rc, graphError: Self.extractGraphError(g))
+        let rc = name.withCString { lamflow_graph_set_side_packet(g, $0, raw) }
+        try LamFlowError.check(rc, graphError: Self.extractGraphError(g))
     }
 
     // MARK: - Lifecycle
 
     public func start() throws {
         let g = try requireHandle()
-        try LmFlowError.check(lmflow_graph_start(g), graphError: Self.extractGraphError(g))
+        try LamFlowError.check(lamflow_graph_start(g), graphError: Self.extractGraphError(g))
     }
 
     /// Resets the graph for a fresh warm run while preserving kernel state (weights/caches).
     public func reset() throws {
         let g = try requireHandle()
-        try LmFlowError.check(lmflow_graph_reset(g), graphError: Self.extractGraphError(g))
+        try LamFlowError.check(lamflow_graph_reset(g), graphError: Self.extractGraphError(g))
     }
 
     // MARK: - Runtime Control Plane (Live Options)
@@ -181,32 +181,32 @@ public final class Graph: @unchecked Sendable {
     public func updateNodeOptions(
         _ node: String,
         optionsJSON: String,
-        mode: LmFlowOptionsUpdateMode = .mergePatch,
+        mode: LamFlowOptionsUpdateMode = .mergePatch,
         effectiveTimestamp: Int64? = nil
     ) throws -> UInt64 {
         let g = try requireHandle()
         var version: UInt64 = 0
-        let ts = effectiveTimestamp ?? Int64.min // LMFLOW_TS_UNSET
+        let ts = effectiveTimestamp ?? Int64.min // LAMFLOW_TS_UNSET
         let rc = node.withCString { cNode in
             optionsJSON.withCString { cJSON in
-                lmflow_graph_update_node_options_ex(g, cNode, cJSON, mode.rawValue, ts, &version)
+                lamflow_graph_update_node_options_ex(g, cNode, cJSON, mode.rawValue, ts, &version)
             }
         }
-        try LmFlowError.check(rc)
+        try LamFlowError.check(rc)
         return version
     }
 
     /// Reads back a node's currently active options JSON and monotonic revision.
-    public func nodeOptions(_ node: String) throws -> LmFlowNodeOptions {
+    public func nodeOptions(_ node: String) throws -> LamFlowNodeOptions {
         let g = try requireHandle()
         var jsonPtr: UnsafePointer<CChar>? = nil
         var version: UInt64 = 0
         let rc = node.withCString { cNode in
-            lmflow_graph_node_options_json(g, cNode, &jsonPtr, &version)
+            lamflow_graph_node_options_json(g, cNode, &jsonPtr, &version)
         }
-        try LmFlowError.check(rc)
+        try LamFlowError.check(rc)
         let json = jsonPtr.map { String(cString: $0) } ?? "{}"
-        return LmFlowNodeOptions(json: json, version: version)
+        return LamFlowNodeOptions(json: json, version: version)
     }
 
     /// Reads back a node's currently active options JSON string.
@@ -216,59 +216,59 @@ public final class Graph: @unchecked Sendable {
 
     public func closeInput(_ port: String) throws {
         let g = try requireHandle()
-        let rc = port.withCString { lmflow_graph_close_input(g, $0) }
-        try LmFlowError.check(rc, graphError: Self.extractGraphError(g))
+        let rc = port.withCString { lamflow_graph_close_input(g, $0) }
+        try LamFlowError.check(rc, graphError: Self.extractGraphError(g))
     }
 
     public func closeAllInputs() throws {
         let g = try requireHandle()
-        lmflow_graph_close_all_inputs(g)
+        lamflow_graph_close_all_inputs(g)
     }
 
     public func waitDone() throws {
         let g = try requireHandle()
-        try LmFlowError.check(lmflow_graph_wait_done(g), graphError: Self.extractGraphError(g))
+        try LamFlowError.check(lamflow_graph_wait_done(g), graphError: Self.extractGraphError(g))
     }
 
     /// Waits for termination up to timeoutMs. Returns true if terminated, false on timeout.
     public func waitDone(timeoutMs: Int64) throws -> Bool {
         let g = try requireHandle()
-        let rc = lmflow_graph_wait_done_timeout(g, timeoutMs)
-        if rc == LMFLOW_OK { return true }
-        if rc == LMFLOW_ERR_TIMEOUT { return false }
-        throw LmFlowError(code: rc, message: Self.extractGraphError(g))
+        let rc = lamflow_graph_wait_done_timeout(g, timeoutMs)
+        if rc == LAMFLOW_OK { return true }
+        if rc == LAMFLOW_ERR_TIMEOUT { return false }
+        throw LamFlowError(code: rc, message: Self.extractGraphError(g))
     }
 
     public func waitUntilIdle() throws {
         let g = try requireHandle()
-        try LmFlowError.check(lmflow_graph_wait_until_idle(g), graphError: Self.extractGraphError(g))
+        try LamFlowError.check(lamflow_graph_wait_until_idle(g), graphError: Self.extractGraphError(g))
     }
 
     public func cancel() {
         guard let g = try? requireHandle() else { return }
-        lmflow_graph_cancel(g)
+        lamflow_graph_cancel(g)
     }
 
     public func pause() {
         guard let g = try? requireHandle() else { return }
-        lmflow_graph_pause(g)
+        lamflow_graph_pause(g)
     }
 
     public func resume() {
         guard let g = try? requireHandle() else { return }
-        lmflow_graph_resume(g)
+        lamflow_graph_resume(g)
     }
 
     public func shutdown() throws {
         let g = try requireHandle()
-        try LmFlowError.check(lmflow_graph_shutdown(g), graphError: Self.extractGraphError(g))
+        try LamFlowError.check(lamflow_graph_shutdown(g), graphError: Self.extractGraphError(g))
     }
 
     // MARK: - Introspection & Diagnostics
 
-    public var state: LmFlowGraphState {
+    public var state: LamFlowGraphState {
         guard let g = try? requireHandle() else { return .terminated }
-        return LmFlowGraphState(cState: lmflow_graph_state(g))
+        return LamFlowGraphState(cState: lamflow_graph_state(g))
     }
 
     public var lastError: String {
@@ -278,63 +278,63 @@ public final class Graph: @unchecked Sendable {
 
     public var totalQueued: Int {
         guard let g = try? requireHandle() else { return 0 }
-        return Int(lmflow_graph_total_queued(g))
+        return Int(lamflow_graph_total_queued(g))
     }
 
     public var totalQueuedBytes: UInt64 {
         guard let g = try? requireHandle() else { return 0 }
-        return lmflow_graph_total_queued_bytes(g)
+        return lamflow_graph_total_queued_bytes(g)
     }
 
     public func counterValue(_ name: String) -> Int64 {
         guard let g = try? requireHandle() else { return 0 }
-        return name.withCString { lmflow_graph_counter_value(g, $0) }
+        return name.withCString { lamflow_graph_counter_value(g, $0) }
     }
 
     public func queueDepth(port: String) -> Int {
         guard let g = try? requireHandle() else { return 0 }
-        return Int(port.withCString { lmflow_graph_queue_depth(g, $0) })
+        return Int(port.withCString { lamflow_graph_queue_depth(g, $0) })
     }
 
     public func droppedCount(port: String) -> UInt64 {
         guard let g = try? requireHandle() else { return 0 }
-        return port.withCString { lmflow_graph_dropped_count(g, $0) }
+        return port.withCString { lamflow_graph_dropped_count(g, $0) }
     }
 
-    public func toDot(view: LmFlowDotView = .diagnostics) throws -> String {
+    public func toDot(view: LamFlowDotView = .diagnostics) throws -> String {
         let g = try requireHandle()
-        guard let ptr = lmflow_graph_to_dot_view(g, view.cValue) else {
-            throw LmFlowError(code: LMFLOW_ERR_KERNEL, message: Self.extractGraphError(g))
+        guard let ptr = lamflow_graph_to_dot_view(g, view.cValue) else {
+            throw LamFlowError(code: LAMFLOW_ERR_KERNEL, message: Self.extractGraphError(g))
         }
         return String(cString: ptr)
     }
 
     public func toChromeTrace() throws -> String {
         let g = try requireHandle()
-        guard let ptr = lmflow_graph_to_chrome_trace(g) else {
-            throw LmFlowError(code: LMFLOW_ERR_KERNEL, message: Self.extractGraphError(g))
+        guard let ptr = lamflow_graph_to_chrome_trace(g) else {
+            throw LamFlowError(code: LAMFLOW_ERR_KERNEL, message: Self.extractGraphError(g))
         }
         return String(cString: ptr)
     }
 
     public func dump() throws -> String {
         let g = try requireHandle()
-        guard let ptr = lmflow_graph_dump(g) else {
-            throw LmFlowError(code: LMFLOW_ERR_KERNEL, message: Self.extractGraphError(g))
+        guard let ptr = lamflow_graph_dump(g) else {
+            throw LamFlowError(code: LAMFLOW_ERR_KERNEL, message: Self.extractGraphError(g))
         }
         return String(cString: ptr)
     }
 
-    public func nodeStats() throws -> [LmFlowNodeStats] {
+    public func nodeStats() throws -> [LamFlowNodeStats] {
         let g = try requireHandle()
-        let count = Int(lmflow_graph_num_nodes(g))
-        var result: [LmFlowNodeStats] = []
+        let count = Int(lamflow_graph_num_nodes(g))
+        var result: [LamFlowNodeStats] = []
         result.reserveCapacity(count)
         for idx in 0..<count {
-            var st = LMFlowNodeStats()
-            st.struct_size = UInt32(MemoryLayout<LMFlowNodeStats>.size)
-            if lmflow_graph_node_stats(g, idx, &st) {
-                result.append(LmFlowNodeStats(
+            var st = LamFlowNodeStats()
+            st.struct_size = UInt32(MemoryLayout<LamFlowNodeStats>.size)
+            if lamflow_graph_node_stats(g, idx, &st) {
+                result.append(LamFlowNodeStats(
                     nodeName: st.node_name.map { String(cString: $0) } ?? "",
                     kernelName: st.kernel_name.map { String(cString: $0) } ?? "",
                     running: st.running,
@@ -371,18 +371,18 @@ public final class GraphInput: @unchecked Sendable {
     public func send(_ packet: Packet) throws {
         let h = try requireHandle()
         let raw = try packet.takeHandle()
-        try LmFlowError.check(lmflow_input_send(h, raw))
+        try LamFlowError.check(lamflow_input_send(h, raw))
     }
 
-    /// Non-blocking send. Returns false if backpressure returned LMFLOW_ERR_WOULD_BLOCK.
-    /// Always consumes packet ownership (matching lmflow_input_try_send).
+    /// Non-blocking send. Returns false if backpressure returned LAMFLOW_ERR_WOULD_BLOCK.
+    /// Always consumes packet ownership (matching lamflow_input_try_send).
     public func trySend(_ packet: Packet) throws -> Bool {
         let h = try requireHandle()
         let raw = try packet.takeHandle()
-        let rc = lmflow_input_try_send(h, raw)
-        if rc == LMFLOW_OK { return true }
-        if rc == LMFLOW_ERR_WOULD_BLOCK { return false }
-        throw LmFlowError(code: rc)
+        let rc = lamflow_input_try_send(h, raw)
+        if rc == LAMFLOW_OK { return true }
+        if rc == LAMFLOW_ERR_WOULD_BLOCK { return false }
+        throw LamFlowError(code: rc)
     }
 
     /// Signals end-of-stream (EOF) on this input port.
@@ -395,7 +395,7 @@ public final class GraphInput: @unchecked Sendable {
         let h = handle
         lock.unlock()
         if let h {
-            lmflow_input_close(h)
+            lamflow_input_close(h)
         }
     }
 
@@ -406,7 +406,7 @@ public final class GraphInput: @unchecked Sendable {
         handle = nil
         lock.unlock()
         if let h {
-            lmflow_input_free(h)
+            lamflow_input_free(h)
         }
     }
 
@@ -414,7 +414,7 @@ public final class GraphInput: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let h = handle else {
-            throw LmFlowError(code: LMFLOW_ERR_STATE, message: "GraphInput has been closed")
+            throw LamFlowError(code: LAMFLOW_ERR_STATE, message: "GraphInput has been closed")
         }
         return h
     }
@@ -436,35 +436,35 @@ public final class GraphPoller: @unchecked Sendable {
     /// Blocks until the next packet arrives, or returns nil once the port closes/cancels cleanly.
     public func next() throws -> Packet? {
         let h = try requireHandle()
-        var out = LMFlowPacket()
-        let rc = lmflow_poller_next_status(h, &out)
-        if rc == LMFLOW_OK { return Packet(takingOwnership: out) }
-        if rc == LMFLOW_ERR_CLOSED || rc == LMFLOW_ERR_CANCELLED { return nil }
-        throw LmFlowError(code: rc)
+        var out = LamFlowPacket()
+        let rc = lamflow_poller_next_status(h, &out)
+        if rc == LAMFLOW_OK { return Packet(takingOwnership: out) }
+        if rc == LAMFLOW_ERR_CLOSED || rc == LAMFLOW_ERR_CANCELLED { return nil }
+        throw LamFlowError(code: rc)
     }
 
     /// Non-blocking poll. Returns nil when no packet is currently queued or when closed.
     public func tryNext() throws -> Packet? {
         let h = try requireHandle()
-        var out = LMFlowPacket()
-        let rc = lmflow_poller_try_next_status(h, &out)
-        if rc == LMFLOW_OK { return Packet(takingOwnership: out) }
-        if rc == LMFLOW_ERR_WOULD_BLOCK || rc == LMFLOW_ERR_CLOSED || rc == LMFLOW_ERR_CANCELLED {
+        var out = LamFlowPacket()
+        let rc = lamflow_poller_try_next_status(h, &out)
+        if rc == LAMFLOW_OK { return Packet(takingOwnership: out) }
+        if rc == LAMFLOW_ERR_WOULD_BLOCK || rc == LAMFLOW_ERR_CLOSED || rc == LAMFLOW_ERR_CANCELLED {
             return nil
         }
-        throw LmFlowError(code: rc)
+        throw LamFlowError(code: rc)
     }
 
     /// Blocks up to timeoutMs. Returns nil on timeout or clean port close.
     public func next(timeoutMs: Int64) throws -> Packet? {
         let h = try requireHandle()
-        var out = LMFlowPacket()
-        let rc = lmflow_poller_next_timeout(h, &out, timeoutMs)
-        if rc == LMFLOW_OK { return Packet(takingOwnership: out) }
-        if rc == LMFLOW_ERR_TIMEOUT || rc == LMFLOW_ERR_CLOSED || rc == LMFLOW_ERR_CANCELLED {
+        var out = LamFlowPacket()
+        let rc = lamflow_poller_next_timeout(h, &out, timeoutMs)
+        if rc == LAMFLOW_OK { return Packet(takingOwnership: out) }
+        if rc == LAMFLOW_ERR_TIMEOUT || rc == LAMFLOW_ERR_CLOSED || rc == LAMFLOW_ERR_CANCELLED {
             return nil
         }
-        throw LmFlowError(code: rc)
+        throw LamFlowError(code: rc)
     }
 
     public var droppedCount: UInt64 {
@@ -472,7 +472,7 @@ public final class GraphPoller: @unchecked Sendable {
         let h = handle
         lock.unlock()
         guard let h else { return 0 }
-        return lmflow_poller_dropped_count(h)
+        return lamflow_poller_dropped_count(h)
     }
 
     public func close() {
@@ -481,7 +481,7 @@ public final class GraphPoller: @unchecked Sendable {
         handle = nil
         lock.unlock()
         if let h {
-            lmflow_poller_free(h)
+            lamflow_poller_free(h)
         }
     }
 
@@ -489,7 +489,7 @@ public final class GraphPoller: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let h = handle else {
-            throw LmFlowError(code: LMFLOW_ERR_STATE, message: "GraphPoller has been closed")
+            throw LamFlowError(code: LAMFLOW_ERR_STATE, message: "GraphPoller has been closed")
         }
         return h
     }
