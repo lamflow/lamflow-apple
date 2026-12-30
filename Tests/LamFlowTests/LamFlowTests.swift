@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import LmFlow
+@testable import LamFlow
 
 private final class LockedValues<T>: @unchecked Sendable {
     private let lock = NSLock()
@@ -19,20 +19,20 @@ private final class LockedValues<T>: @unchecked Sendable {
     }
 }
 
-final class LmFlowTests: XCTestCase {
+final class LamFlowTests: XCTestCase {
     func testAbiAndBuiltinKernels() {
-        XCTAssertEqual(LmFlow.abiVersion, 6)
-        XCTAssertGreaterThan(LmFlow.kernelAbiVersion, 0)
-        XCTAssertTrue(LmFlow.isKernelRegistered("PassThroughKernel"))
-        XCTAssertTrue(LmFlow.isKernelRegistered("ScaleKernel"))
-        XCTAssertTrue(LmFlow.isKernelRegistered("GpuBufferFromHost"))
-        XCTAssertTrue(LmFlow.isKernelRegistered("GpuBufferToHost"))
-        XCTAssertFalse(LmFlow.isKernelRegistered("__NoSuchKernel__"))
-        XCTAssertFalse(LmFlow.isKernelRegistered(""))
+        XCTAssertEqual(LamFlow.abiVersion, 6)
+        XCTAssertGreaterThan(LamFlow.kernelAbiVersion, 0)
+        XCTAssertTrue(LamFlow.isKernelRegistered("PassThroughKernel"))
+        XCTAssertTrue(LamFlow.isKernelRegistered("ScaleKernel"))
+        XCTAssertTrue(LamFlow.isKernelRegistered("GpuBufferFromHost"))
+        XCTAssertTrue(LamFlow.isKernelRegistered("GpuBufferToHost"))
+        XCTAssertFalse(LamFlow.isKernelRegistered("__NoSuchKernel__"))
+        XCTAssertFalse(LamFlow.isKernelRegistered(""))
 
-        let gpuTypeId = LmFlow.typeId(forName: "lmflow.gpu.Buffer")
+        let gpuTypeId = LamFlow.typeId(forName: "lamflow.gpu.Buffer")
         XCTAssertNotEqual(gpuTypeId, 0)
-        XCTAssertEqual(LmFlow.typeName(for: gpuTypeId), "lmflow.gpu.Buffer")
+        XCTAssertEqual(LamFlow.typeName(for: gpuTypeId), "lamflow.gpu.Buffer")
     }
 
     func testPacketRoundTripsAndMetadata() throws {
@@ -46,7 +46,7 @@ final class LmFlowTests: XCTestCase {
         let boolPkt = try Packet(bool: true, timestamp: 102)
         XCTAssertEqual(try boolPkt.boolValue(), true)
 
-        let unicode = "LMFlow 🚀 跨平台移动端 SDK"
+        let unicode = "LamFlow 🚀 跨平台移动端 SDK"
         let strPkt = try Packet(string: unicode, timestamp: 103)
         try strPkt.setMetadata("lang", string: "swift-🚀")
         try strPkt.setMetadata("seq", int64: 7)
@@ -197,8 +197,8 @@ final class LmFlowTests: XCTestCase {
 
     func testInvalidYamlThrowsTypedError() {
         XCTAssertThrowsError(try Graph(yaml: "nodes: [ { name: a, kernel: NoSuchKernel } ]")) { err in
-            guard let lmErr = err as? LmFlowError else {
-                XCTFail("Expected LmFlowError, got \(err)")
+            guard let lmErr = err as? LamFlowError else {
+                XCTFail("Expected LamFlowError, got \(err)")
                 return
             }
             XCTAssertNotEqual(lmErr.status, .ok)
@@ -269,23 +269,23 @@ final class LmFlowTests: XCTestCase {
         // Malformed JSON, non-object JSON, unknown node, and backward effectiveTimestamp
         // must fail synchronously with typed errors while leaving active options untouched.
         XCTAssertThrowsError(try graph.updateNodeOptions("scale", optionsJSON: "{bad-json")) { err in
-            let lmErr = err as? LmFlowError
+            let lmErr = err as? LamFlowError
             XCTAssertEqual(lmErr?.status, .invalidArg)
             XCTAssertFalse(lmErr?.message.isEmpty ?? true)
         }
         XCTAssertThrowsError(try graph.updateNodeOptions("scale", optionsJSON: "[1, 2]")) { err in
-            XCTAssertEqual((err as? LmFlowError)?.status, .invalidArg)
+            XCTAssertEqual((err as? LamFlowError)?.status, .invalidArg)
         }
         XCTAssertThrowsError(try graph.updateNodeOptions("missing", optionsJSON: "{}")) { err in
-            XCTAssertEqual((err as? LmFlowError)?.status, .notFound)
+            XCTAssertEqual((err as? LamFlowError)?.status, .notFound)
         }
         XCTAssertThrowsError(try graph.nodeOptions("missing")) { err in
-            XCTAssertEqual((err as? LmFlowError)?.status, .notFound)
+            XCTAssertEqual((err as? LamFlowError)?.status, .notFound)
         }
         XCTAssertThrowsError(
             try graph.updateNodeOptions("scale", optionsJSON: #"{"factor": 99}"#, effectiveTimestamp: 10)
         ) { err in
-            XCTAssertEqual((err as? LmFlowError)?.status, .state)
+            XCTAssertEqual((err as? LamFlowError)?.status, .state)
         }
         XCTAssertEqual(try graph.nodeOptions("scale"), snap2)
 
@@ -343,41 +343,41 @@ final class LmFlowTests: XCTestCase {
     }
 
     func testPluginVerifyAndLoadErrors() throws {
-        XCTAssertThrowsError(try LmFlow.verifyPlugin(at: "")) { err in
-            let lmErr = err as? LmFlowError
+        XCTAssertThrowsError(try LamFlow.verifyPlugin(at: "")) { err in
+            let lmErr = err as? LamFlowError
             XCTAssertEqual(lmErr?.status, .invalidArg)
             XCTAssertTrue(lmErr?.message.contains("empty") == true)
         }
-        XCTAssertThrowsError(try LmFlow.loadPlugin(at: "")) { err in
-            let lmErr = err as? LmFlowError
+        XCTAssertThrowsError(try LamFlow.loadPlugin(at: "")) { err in
+            let lmErr = err as? LamFlowError
             XCTAssertEqual(lmErr?.status, .invalidArg)
             XCTAssertTrue(lmErr?.message.contains("empty") == true)
         }
 
-        let missingPath = "/nonexistent/path/liblmflow_missing_plugin.dylib"
-        XCTAssertThrowsError(try LmFlow.verifyPlugin(at: missingPath)) { err in
-            let lmErr = err as? LmFlowError
+        let missingPath = "/nonexistent/path/liblamflow_missing_plugin.dylib"
+        XCTAssertThrowsError(try LamFlow.verifyPlugin(at: missingPath)) { err in
+            let lmErr = err as? LamFlowError
             XCTAssertNotEqual(lmErr?.status, .ok)
             XCTAssertTrue(lmErr?.message.contains("does not exist") == true)
         }
-        XCTAssertThrowsError(try LmFlow.loadPlugin(at: URL(fileURLWithPath: missingPath))) { err in
-            let lmErr = err as? LmFlowError
+        XCTAssertThrowsError(try LamFlow.loadPlugin(at: URL(fileURLWithPath: missingPath))) { err in
+            let lmErr = err as? LamFlowError
             XCTAssertNotEqual(lmErr?.status, .ok)
             XCTAssertTrue(lmErr?.message.contains("does not exist") == true)
         }
 
         let tempDir = FileManager.default.temporaryDirectory
-        XCTAssertThrowsError(try LmFlow.verifyPlugin(at: tempDir)) { err in
-            let lmErr = err as? LmFlowError
+        XCTAssertThrowsError(try LamFlow.verifyPlugin(at: tempDir)) { err in
+            let lmErr = err as? LamFlowError
             XCTAssertEqual(lmErr?.status, .invalidArg)
             XCTAssertTrue(lmErr?.message.contains("not a regular file") == true)
         }
 
-        let bogusFile = tempDir.appendingPathComponent("lmflow_not_a_plugin_\(UUID().uuidString).dylib")
+        let bogusFile = tempDir.appendingPathComponent("lamflow_not_a_plugin_\(UUID().uuidString).dylib")
         try Data("not-a-mach-o".utf8).write(to: bogusFile)
         defer { try? FileManager.default.removeItem(at: bogusFile) }
-        XCTAssertThrowsError(try LmFlow.verifyPlugin(at: bogusFile)) { err in
-            let lmErr = err as? LmFlowError
+        XCTAssertThrowsError(try LamFlow.verifyPlugin(at: bogusFile)) { err in
+            let lmErr = err as? LamFlowError
             XCTAssertNotEqual(lmErr?.status, .ok)
             XCTAssertFalse(lmErr?.message.isEmpty ?? true)
         }
