@@ -331,8 +331,8 @@ public final class Graph: @unchecked Sendable {
         var result: [LamFlowNodeStats] = []
         result.reserveCapacity(count)
         for idx in 0..<count {
-            var st = LamFlowNodeStats()
-            st.struct_size = UInt32(MemoryLayout<LamFlowNodeStats>.size)
+            var st = CLamFlow.LamFlowNodeStats()
+            st.struct_size = UInt32(MemoryLayout<CLamFlow.LamFlowNodeStats>.size)
             if lamflow_graph_node_stats(g, idx, &st) {
                 result.append(LamFlowNodeStats(
                     nodeName: st.node_name.map { String(cString: $0) } ?? "",
