@@ -16,7 +16,7 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "CLmFlow",
-            url: "https://github.com/lmflow-ai/lmflow/releases/download/v0.11.0/CLmFlow-v0.11.0.xcframework.zip",
+            url: "https://github.com/lamflow/lamflow/releases/download/v0.11.0/CLmFlow-v0.11.0.xcframework.zip",
             checksum: "debdac50f729496b2a29b1a7f439c8fb7f123c81884857c6f874d9c1a1b236d1"
         ),
         .target(
